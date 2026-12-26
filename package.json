@@ -47,6 +47,6 @@
     "@actions/core": "^2.0.1",
     "@actions/github": "^6.0.1",
     "htmlparser2": "^12.0.0",
-    "minimatch": "^10.1.1"
+    "minimatch": "^11.0.27"
   }
 }
