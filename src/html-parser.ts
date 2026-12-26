@@ -1,6 +1,5 @@
 import * as core from '@actions/core';
-import * as cheerio from 'cheerio';
-import type { Element } from 'domhandler';
+import { Parser } from 'htmlparser2';
 
 export interface ExternalResource {
   tagName: 'script' | 'link';
@@ -42,67 +41,57 @@ function findDisabledLines(content: string): Set<number> {
   return disabledLines;
 }
 
-export function parseHtml(content: string, filename: string): ParseResult {
-  const resources: ExternalResource[] = [];
-  const errors: string[] = [];
+function isStylesheet(rel: string | undefined): boolean {
+  return rel?.toLowerCase().split(/\s+/).includes('stylesheet') ?? false;
+}
 
-  let $: cheerio.CheerioAPI;
+export function parseHtml(content: string, filename: string): ParseResult {
+  const scripts: ExternalResource[] = [];
+  const stylesheets: ExternalResource[] = [];
+  const disabledLines = findDisabledLines(content);
+
+  const toResource = (
+    tagName: ExternalResource['tagName'],
+    src: string,
+    attributes: Record<string, string>,
+    startIndex: number,
+  ): ExternalResource => {
+    const { line, column } = calculateLineAndColumn(content, startIndex);
+    return {
+      tagName,
+      src,
+      integrity: attributes.integrity ?? null,
+      crossorigin: attributes.crossorigin ?? null,
+      line,
+      column,
+      disabled: disabledLines.has(line),
+    };
+  };
+
   try {
-    $ = cheerio.load(content, {
-      // Parse as HTML, not XML: names are case-insensitive and script bodies are plain text.
-      xml: {
-        xmlMode: false,
-        withStartIndices: true,
+    // Parse as HTML, not XML: names are case-insensitive and script bodies are plain text.
+    const parser = new Parser({
+      onopentag(name, attributes) {
+        if (name === 'script' && attributes.src !== undefined) {
+          scripts.push(toResource('script', attributes.src, attributes, parser.startIndex));
+        } else if (
+          name === 'link' &&
+          attributes.href !== undefined &&
+          isStylesheet(attributes.rel)
+        ) {
+          stylesheets.push(toResource('link', attributes.href, attributes, parser.startIndex));
+        }
+      },
+      onerror(error) {
+        throw error;
       },
     });
+    parser.end(content);
   } catch (error) {
     const message = `Failed to parse ${filename}: ${(error as Error).message}`;
     core.warning(message);
-    errors.push(message);
-    return { resources, errors };
+    return { resources: [], errors: [message] };
   }
 
-  const disabledLines = findDisabledLines(content);
-
-  $('script[src]').each((_, element) => {
-    const startIndex = (element as Element & { startIndex?: number }).startIndex;
-    if (startIndex === undefined) {
-      return;
-    }
-
-    const { line, column } = calculateLineAndColumn(content, startIndex);
-    const $el = $(element);
-
-    resources.push({
-      tagName: 'script',
-      src: $el.attr('src') ?? '',
-      integrity: $el.attr('integrity') ?? null,
-      crossorigin: $el.attr('crossorigin') ?? null,
-      line,
-      column,
-      disabled: disabledLines.has(line),
-    });
-  });
-
-  $('link[rel~="stylesheet" i][href]').each((_, element) => {
-    const startIndex = (element as Element & { startIndex?: number }).startIndex;
-    if (startIndex === undefined) {
-      return;
-    }
-
-    const { line, column } = calculateLineAndColumn(content, startIndex);
-    const $el = $(element);
-
-    resources.push({
-      tagName: 'link',
-      src: $el.attr('href') ?? '',
-      integrity: $el.attr('integrity') ?? null,
-      crossorigin: $el.attr('crossorigin') ?? null,
-      line,
-      column,
-      disabled: disabledLines.has(line),
-    });
-  });
-
-  return { resources, errors };
+  return { resources: [...scripts, ...stylesheets], errors: [] };
 }
