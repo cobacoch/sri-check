@@ -16,7 +16,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cobacoch/script-integrity-checker-dev.git"
+    "url": "git+https://github.com/cobacoch/sri-check.git"
   },
   "keywords": [
     "github-action",
@@ -29,9 +29,9 @@
   "author": "",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/cobacoch/script-integrity-checker-dev/issues"
+    "url": "https://github.com/cobacoch/sri-check/issues"
   },
-  "homepage": "https://github.com/cobacoch/script-integrity-checker-dev#readme",
+  "homepage": "https://github.com/cobacoch/sri-check#readme",
   "engines": {
     "node": ">=22.0.0"
   },
