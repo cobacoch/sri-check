@@ -1,6 +1,6 @@
 {
   "name": "sri-check",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "GitHub Action to validate Subresource Integrity (SRI) attributes in HTML files",
   "main": "dist/index.js",
   "scripts": {
