@@ -238,6 +238,46 @@ describe('HtmlParser', () => {
       });
     });
 
+    describe('HTML semantics', () => {
+      it('should match tag and attribute names case-insensitively', () => {
+        const html = '<SCRIPT SRC="https://example.com/a.js" INTEGRITY="sha384-abc"></SCRIPT>';
+        const result = parseHtml(html, 'test.html');
+
+        expect(result.resources).toHaveLength(1);
+        expect(result.resources[0]?.src).toBe('https://example.com/a.js');
+        expect(result.resources[0]?.integrity).toBe('sha384-abc');
+      });
+
+      it.each([
+        'Stylesheet',
+        'stylesheet preload',
+        'preload  stylesheet',
+      ])('should extract link tags with rel="%s"', (rel) => {
+        const html = `<link rel="${rel}" href="https://example.com/a.css">`;
+        const result = parseHtml(html, 'test.html');
+
+        expect(result.resources).toHaveLength(1);
+      });
+
+      it('should ignore script tags inside inline script text', () => {
+        const html = `<script>const s = "<script src='https://example.com/a.js'>";</script>
+<script src="https://example.com/b.js"></script>`;
+        const result = parseHtml(html, 'test.html');
+
+        expect(result.resources.map((r) => r.src)).toEqual(['https://example.com/b.js']);
+        expect(result.resources[0]?.line).toBe(2);
+      });
+
+      it('should extract resources after PHP blocks', () => {
+        const html = `<?php $a->render(); ?>
+<script src="https://example.com/a.js"></script>`;
+        const result = parseHtml(html, 'test.php');
+
+        expect(result.resources).toHaveLength(1);
+        expect(result.resources[0]?.line).toBe(2);
+      });
+    });
+
     describe('CDN URLs', () => {
       it('should extract full CDN URLs', () => {
         const html =

@@ -74361,7 +74361,9 @@ function parseHtml(content, filename) {
     let $;
     try {
         $ = cheerio.load(content, {
+            // Parse as HTML, not XML: names are case-insensitive and script bodies are plain text.
             xml: {
+                xmlMode: false,
                 withStartIndices: true,
             },
         });
@@ -74390,7 +74392,7 @@ function parseHtml(content, filename) {
             disabled: disabledLines.has(line),
         });
     });
-    $('link[rel="stylesheet"][href]').each((_, element) => {
+    $('link[rel~="stylesheet" i][href]').each((_, element) => {
         const startIndex = element.startIndex;
         if (startIndex === undefined) {
             return;

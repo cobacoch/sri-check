@@ -49,7 +49,9 @@ export function parseHtml(content: string, filename: string): ParseResult {
   let $: cheerio.CheerioAPI;
   try {
     $ = cheerio.load(content, {
+      // Parse as HTML, not XML: names are case-insensitive and script bodies are plain text.
       xml: {
+        xmlMode: false,
         withStartIndices: true,
       },
     });
@@ -82,7 +84,7 @@ export function parseHtml(content: string, filename: string): ParseResult {
     });
   });
 
-  $('link[rel="stylesheet"][href]').each((_, element) => {
+  $('link[rel~="stylesheet" i][href]').each((_, element) => {
     const startIndex = (element as Element & { startIndex?: number }).startIndex;
     if (startIndex === undefined) {
       return;
