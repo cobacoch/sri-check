@@ -13,6 +13,21 @@ vi.mock('@actions/github');
 vi.mock('@actions/core');
 vi.mock('node:fs/promises');
 
+// Follows pages until one is not full, like octokit.paginate does for this endpoint.
+async function mockPaginate(
+  method: (params: object) => Promise<{ data: unknown[] }>,
+  params: { per_page: number },
+): Promise<unknown[]> {
+  const results: unknown[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await method(page === 1 ? params : { ...params, page });
+    results.push(...data);
+    if (data.length < params.per_page) {
+      return results;
+    }
+  }
+}
+
 describe('FileDetector', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -26,6 +41,7 @@ describe('FileDetector', () => {
       ];
 
       const mockOctokit = {
+        paginate: mockPaginate,
         rest: {
           pulls: {
             listFiles: vi.fn().mockResolvedValue({ data: mockFiles }),
@@ -57,6 +73,7 @@ describe('FileDetector', () => {
       ];
 
       const mockOctokit = {
+        paginate: mockPaginate,
         rest: {
           pulls: {
             listFiles: vi.fn().mockResolvedValue({ data: mockFiles }),
@@ -85,6 +102,7 @@ describe('FileDetector', () => {
       ];
 
       const mockOctokit = {
+        paginate: mockPaginate,
         rest: {
           pulls: {
             listFiles: vi.fn().mockResolvedValue({ data: mockFiles }),
@@ -107,6 +125,44 @@ describe('FileDetector', () => {
       expect(files[0]?.status).toBe('renamed');
     });
 
+    it.each([
+      { total: 100, warnings: 0 },
+      { total: 250, warnings: 0 },
+      { total: 3000, warnings: 1 },
+    ])('should return all $total files across pages', async ({ total, warnings }) => {
+      const allFiles = Array.from({ length: total }, (_, i) => ({
+        filename: `page-${i}.html`,
+        status: 'added',
+      }));
+      const mockOctokit = {
+        paginate: mockPaginate,
+        rest: {
+          pulls: {
+            listFiles: vi.fn(
+              async ({ page = 1, per_page }: { page?: number; per_page: number }) => ({
+                data: allFiles.slice((page - 1) * per_page, page * per_page),
+              }),
+            ),
+          },
+        },
+      };
+
+      vi.mocked(github.getOctokit).mockReturnValue(
+        mockOctokit as unknown as ReturnType<typeof github.getOctokit>,
+      );
+
+      const context = {
+        repo: { owner: 'test-owner', repo: 'test-repo' },
+        payload: { pull_request: { number: 123 } },
+      };
+
+      const files = await getPullRequestFiles('fake-token', context as typeof github.context);
+
+      expect(files).toHaveLength(total);
+      expect(files.at(-1)?.filename).toBe(`page-${total - 1}.html`);
+      expect(core.warning).toHaveBeenCalledTimes(warnings);
+    });
+
     it('should throw error when not in pull_request context', async () => {
       const context = {
         repo: { owner: 'test-owner', repo: 'test-repo' },
@@ -121,6 +177,7 @@ describe('FileDetector', () => {
     it('should call GitHub API with correct parameters', async () => {
       const mockListFiles = vi.fn().mockResolvedValue({ data: [] });
       const mockOctokit = {
+        paginate: mockPaginate,
         rest: {
           pulls: {
             listFiles: mockListFiles,

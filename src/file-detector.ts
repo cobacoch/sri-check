@@ -14,6 +14,9 @@ export interface FileWithContent extends PullRequestFile {
 
 type GitHubContext = typeof github.context;
 
+// GitHub returns at most this many files for a pull request, even with pagination.
+const MAX_PULL_REQUEST_FILES = 3000;
+
 export async function getPullRequestFiles(
   token: string,
   context: GitHubContext,
@@ -26,12 +29,18 @@ export async function getPullRequestFiles(
 
   const octokit = github.getOctokit(token);
 
-  const { data: files } = await octokit.rest.pulls.listFiles({
+  const files = await octokit.paginate(octokit.rest.pulls.listFiles, {
     owner: context.repo.owner,
     repo: context.repo.repo,
     pull_number: pullRequest.number as number,
     per_page: 100,
   });
+
+  if (files.length >= MAX_PULL_REQUEST_FILES) {
+    core.warning(
+      `GitHub lists at most ${MAX_PULL_REQUEST_FILES} files per pull request. Any files beyond that were not checked.`,
+    );
+  }
 
   return files
     .filter((file) => file.status !== 'removed')

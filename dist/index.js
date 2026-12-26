@@ -31064,18 +31064,23 @@ const fs = __importStar(__nccwpck_require__(1455));
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const minimatch_1 = __nccwpck_require__(8517);
+// GitHub returns at most this many files for a pull request, even with pagination.
+const MAX_PULL_REQUEST_FILES = 3000;
 async function getPullRequestFiles(token, context) {
     const pullRequest = context.payload.pull_request;
     if (!pullRequest) {
         throw new Error('This action must be run in a pull_request context');
     }
     const octokit = github.getOctokit(token);
-    const { data: files } = await octokit.rest.pulls.listFiles({
+    const files = await octokit.paginate(octokit.rest.pulls.listFiles, {
         owner: context.repo.owner,
         repo: context.repo.repo,
         pull_number: pullRequest.number,
         per_page: 100,
     });
+    if (files.length >= MAX_PULL_REQUEST_FILES) {
+        core.warning(`GitHub lists at most ${MAX_PULL_REQUEST_FILES} files per pull request. Any files beyond that were not checked.`);
+    }
     return files
         .filter((file) => file.status !== 'removed')
         .map((file) => ({
