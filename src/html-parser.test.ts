@@ -248,16 +248,15 @@ describe('HtmlParser', () => {
         expect(result.resources[0]?.integrity).toBe('sha384-abc');
       });
 
-      it.each([
-        'Stylesheet',
-        'stylesheet preload',
-        'preload  stylesheet',
-      ])('should extract link tags with rel="%s"', (rel) => {
-        const html = `<link rel="${rel}" href="https://example.com/a.css">`;
-        const result = parseHtml(html, 'test.html');
+      it.each(['Stylesheet', 'stylesheet preload', 'preload  stylesheet'])(
+        'should extract link tags with rel="%s"',
+        (rel) => {
+          const html = `<link rel="${rel}" href="https://example.com/a.css">`;
+          const result = parseHtml(html, 'test.html');
 
-        expect(result.resources).toHaveLength(1);
-      });
+          expect(result.resources).toHaveLength(1);
+        },
+      );
 
       it('should ignore script tags inside inline script text', () => {
         const html = `<script>const s = "<script src='https://example.com/a.js'>";</script>
